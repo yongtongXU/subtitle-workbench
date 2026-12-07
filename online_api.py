@@ -64,12 +64,15 @@ class OnlineProfile:
         return cls(base_url, model, api_key)
 
     def worker_environment(self):
-        return {**os.environ, "ORIN_ONLINE_BASE_URL": self.base_url, "ORIN_ONLINE_API_KEY": self.api_key}
+        return {**os.environ, "SUBTITLE_API_BASE_URL": self.base_url, "SUBTITLE_API_KEY": self.api_key}
 
     @classmethod
     def from_worker_environment(cls, model):
-        profile = cls.parse({"base_url": os.environ.get("ORIN_ONLINE_BASE_URL", ""), "model": model or "",
-                             "api_key": os.environ.get("ORIN_ONLINE_API_KEY", "")})
+        profile = cls.parse({
+            "base_url": os.environ.get("SUBTITLE_API_BASE_URL", os.environ.get("ORIN_ONLINE_BASE_URL", "")),
+            "model": model or "",
+            "api_key": os.environ.get("SUBTITLE_API_KEY", os.environ.get("ORIN_ONLINE_API_KEY", "")),
+        })
         if profile is None:
             raise ValueError("请先配置在线 API。")
         return profile

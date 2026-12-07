@@ -10,8 +10,8 @@ import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from orin_feiniu_subtitles import existing_subtitle, save_subtitle
-from orin_online_api import OnlineClient, OnlineProfile
+from generate_subtitles import existing_subtitle, save_subtitle
+from online_api import OnlineClient, OnlineProfile
 
 
 LIMIT = 4 * 1024 * 1024

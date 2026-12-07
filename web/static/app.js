@@ -120,7 +120,7 @@ async function openApiSettings() {
     const result = await api('/api/online-settings');
     if (!apiDialog.open) return;
     if (!result.editable) {
-      message('api-settings-message', '请通过 Orin 本机地址或 SSH 隧道保存 API Key。此页面可以使用已经配置的在线服务。');
+      message('api-settings-message', '请通过服务端的本机地址或 SSH 隧道保存 API Key。此页面可以使用已经配置的在线服务。');
       return;
     }
     for (const stage of apiStages) {
@@ -333,7 +333,7 @@ async function browse(path, { reset = false, library = state.library } = {}) {
     renderBreadcrumbs(data.parts);
     connection('ready', '媒体目录可访问');
     try {
-      sessionStorage.setItem('orin-library', JSON.stringify({library, path: state.directory}));
+      sessionStorage.setItem('subtitle-workbench-library', JSON.stringify({library, path: state.directory}));
     } catch (_) {
       // Browsing works even when storage is disabled by the browser.
     }
@@ -828,7 +828,7 @@ if (window.location.protocol === 'file:') {
     let location;
     try {
       state.sources = await api('/api/libraries');
-      location = JSON.parse(sessionStorage.getItem('orin-library'));
+      location = JSON.parse(sessionStorage.getItem('subtitle-workbench-library') || sessionStorage.getItem('orin-library'));
     } catch (_) {
       // The default media location also works without a saved selection.
     }

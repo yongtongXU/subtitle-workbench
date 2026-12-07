@@ -18,4 +18,3 @@ __pycache__/
 *.srt
 /models/
 /media/
-/orin-local-media/

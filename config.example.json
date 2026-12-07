@@ -1,12 +1,13 @@
 {
   "python": "python3",
-  "media_root": "/mnt/feiniu",
+  "media_root": "./media",
   "browse_roots": [],
   "listen": "127.0.0.1",
   "port": 8765,
-  "require_mount": true,
+  "require_mount": false,
   "api_config": "./.local/online-api.json",
   "password_file": "",
+  "username": "subtitles",
   "offline_models": false,
   "recognition": {
     "backend": "cuda",

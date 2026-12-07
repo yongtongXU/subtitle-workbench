@@ -1,6 +1,6 @@
-# Orin 字幕工作台
+# 字幕工作台
 
-在 Mac 或 Jetson Orin 上为本地和 NAS 影片批量生成外挂 SRT。语音识别和日译中可以分别使用本地模型或在线 API。
+为本地和 NAS 影片批量生成外挂 SRT。语音识别和日译中可以分别使用本地模型或在线 API。Apple Silicon 使用 MLX，支持 CUDA 的 Linux 设备使用 PyTorch。
 
 ## 启动
 
@@ -19,7 +19,8 @@
 - `recognition` 和 `translation` 分别设置运行后端、默认模型和下拉菜单里的备选模型。
 - `api_config` 指向网页保存的 API 设置，默认在私有目录 `.local/online-api.json`。
 - `browse_roots` 是允许从网页选择的其他目录。要使用工作台自动下载本地模型，请将 `offline_models` 设为 `false`。
+- 局域网访问使用 `username` 和 `password_file` 配置登录。更换部署目录时可以沿用原密码文件。
 
 `config.example.json` 随源码提交。实际 `config.json`、密钥、本地运行目录、模型权重、字幕和部署包由各台机器单独保存。
 
-在 Apple Silicon Mac 上新建环境时，可用 Homebrew 的 Python 创建虚拟环境，再安装 `requirements-mac.txt`。Orin 环境和 NAS 挂载步骤见部署说明。 [Orin 部署说明](orin-subtitle-web/README.md)
+在 Apple Silicon Mac 上新建环境时，可用 Homebrew 的 Python 创建虚拟环境，再安装 `requirements-mac.txt`。Linux 部署和 NAS 挂载步骤见部署说明。 [部署说明](docs/deployment.md)

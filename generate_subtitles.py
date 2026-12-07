@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a UTF-8 SRT beside a movie with Qwen3-ASR on a Jetson Orin."""
+"""Generate a timed UTF-8 SRT subtitle beside a movie."""
 
 import argparse
 from contextlib import closing
@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from unicodedata import east_asian_width
 from uuid import uuid4
 
-from orin_online_api import LANGUAGE_CODES, OnlineClient, OnlineProfile
+from online_api import LANGUAGE_CODES, OnlineClient, OnlineProfile
 
 SAMPLE_RATE = 16_000
 CHUNK_SECONDS = 30
@@ -170,7 +170,7 @@ def cuda_options():
     import torch
 
     if not torch.cuda.is_available():
-        raise RuntimeError("当前 PyTorch 未识别 Orin GPU，请安装与 JetPack 匹配的 CUDA 版 PyTorch。")
+        raise RuntimeError("当前 PyTorch 未识别 CUDA GPU，请安装与设备匹配的 CUDA 版 PyTorch。")
 
     dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     return {"dtype": dtype, "device_map": "cuda:0"}
@@ -345,7 +345,7 @@ def save_subtitle(destination, write_cues, *, previous=None):
     staged = None
     try:
         check_subtitle_destination(destination, previous)
-        temporary = destination.with_name(f".orin-asr-{uuid4().hex}.tmp")
+        temporary = destination.with_name(f".subtitle-asr-{uuid4().hex}.tmp")
         with temporary.open("x", encoding="utf-8", newline="\n") as output:
             staged = temporary
             count = write_cues(output)
@@ -356,7 +356,7 @@ def save_subtitle(destination, write_cues, *, previous=None):
         check_subtitle_destination(destination, previous)
         if previous is not None:
             kind = "zh" if destination.name.endswith(".zh.srt") else "asr"
-            backup = destination.with_name(f".orin-{kind}-backup-{uuid4().hex}.srt")
+            backup = destination.with_name(f".subtitle-{kind}-backup-{uuid4().hex}.srt")
             with backup.open("xb") as file:
                 file.write(previous)
                 file.flush()
@@ -372,11 +372,11 @@ def save_subtitle(destination, write_cues, *, previous=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="在 Orin 上为 NAS 影片生成同名外挂 SRT。")
+    parser = argparse.ArgumentParser(description="为本地或 NAS 上的影片生成同名外挂 SRT。")
     parser.add_argument("movie", type=Path, help="本机或已挂载 NAS 上的影片路径")
     parser.add_argument("--audio-track", type=int, default=0, help="从 0 开始的音轨编号，默认 0")
     parser.add_argument("--language", help="原声语言（例如 English 或 Japanese），默认自动识别")
-    parser.add_argument("--backend", choices=("cuda", "mlx", "api"), default="cuda", help="Jetson CUDA、Apple Silicon MLX 或在线 API")
+    parser.add_argument("--backend", choices=("cuda", "mlx", "api"), default="cuda", help="CUDA、Apple Silicon MLX 或在线 API")
     parser.add_argument("--model", help="识别模型名称或本地路径")
     parser.add_argument("--aligner", help="对齐模型名称或本地路径")
     parser.add_argument("--alignment-backend", choices=("cuda", "mlx"), default="cuda",

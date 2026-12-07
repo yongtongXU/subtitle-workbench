@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local web console for generating subtitles on a Jetson Orin."""
+"""Local web console for generating subtitles beside media files."""
 
 import argparse
 import base64
@@ -24,16 +24,16 @@ from uuid import uuid4
 
 APP_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP_DIR.parent))
-from orin_feiniu_subtitles import ASR_MODEL
-from orin_online_api import OnlineProfile, OnlineSettings
+from generate_subtitles import ASR_MODEL
+from online_api import OnlineProfile, OnlineSettings
 
-SCRIPT = APP_DIR.parent / "orin_feiniu_subtitles.py"
-TRANSLATOR = APP_DIR.parent / "orin_translate_subtitles.py"
+SCRIPT = APP_DIR.parent / "generate_subtitles.py"
+TRANSLATOR = APP_DIR.parent / "translate_subtitles.py"
 VIDEO_TYPES = {".mkv", ".mp4", ".mov", ".m4v", ".avi", ".webm", ".wmv", ".ts", ".m2ts", ".mpg", ".mpeg", ".flv"}
 LANGUAGES = {"", "Chinese", "Cantonese", "English", "Japanese", "Korean", "French", "German", "Italian", "Portuguese", "Russian", "Spanish"}
 PROGRESS = re.compile(r"已处理 (\d+):(\d+):(\d+),(\d+)")
 TRANSLATION_PROGRESS = re.compile(r"已翻译 (\d+)/(\d+)")
-SUBTITLE_BACKUP = re.compile(r"字幕备份 (\.orin-(?:asr|zh)-backup-[a-f0-9]{32}\.srt)")
+SUBTITLE_BACKUP = re.compile(r"字幕备份 (\.subtitle-(?:asr|zh)-backup-[a-f0-9]{32}\.srt)")
 SUBTITLE_LIMIT = 4 * 1024 * 1024
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -509,8 +509,8 @@ class Handler(BaseHTTPRequestHandler):
     def authorized(self):
         if self.auth is None or secrets.compare_digest(self.headers.get("Authorization", "").encode(), self.auth):
             return True
-        self.reply(401, "text/plain; charset=utf-8", "请输入 Orin 字幕服务的账号和密码。".encode(),
-                   (("WWW-Authenticate", 'Basic realm="Orin Subtitles", charset="UTF-8"'),))
+        self.reply(401, "text/plain; charset=utf-8", "请输入字幕工作台的账号和密码。".encode(),
+                   (("WWW-Authenticate", 'Basic realm="Subtitle Workbench", charset="UTF-8"'),))
         return False
 
     def payload(self):
@@ -735,7 +735,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except (OSError, ValueError) as error:
             print(error, file=sys.stderr)
-            self.json_reply(500, {"error": "服务无法读取目录或文件，请检查 Orin 日志。"})
+            self.json_reply(500, {"error": "服务无法读取目录或文件，请检查工作台日志。"})
 
     def log_request(self, code="-", size="-"):
         if str(code).startswith("5"):
@@ -743,14 +743,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="在 Orin 上提供字幕识别网页。")
-    parser.add_argument("--media-root", type=Path, required=True, help="NAS 在 Orin 上的挂载目录")
+    parser = argparse.ArgumentParser(description="启动本地字幕工作台。")
+    parser.add_argument("--media-root", type=Path, required=True, help="本地影片目录或 NAS 挂载目录")
     parser.add_argument("--browse-root", type=Path, action="append", default=[], help="可在网页中选择的其他媒体根目录，可重复指定")
     parser.add_argument("--require-mount", action="store_true", help="要求媒体根目录本身是挂载点")
     parser.add_argument("--listen", default="127.0.0.1", help="监听地址，默认仅本机访问")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--password-file", type=Path, help="密码文件，登录用户名为 orin")
-    parser.add_argument("--backend", choices=("cuda", "mlx"), default="cuda", help="Jetson CUDA 或 Apple Silicon MLX")
+    parser.add_argument("--password-file", type=Path, help="局域网访问所用的密码文件")
+    parser.add_argument("--username", default="orin", help="网页登录用户名")
+    parser.add_argument("--backend", choices=("cuda", "mlx"), default="cuda", help="CUDA 或 Apple Silicon MLX")
     parser.add_argument("--model")
     parser.add_argument("--aligner")
     parser.add_argument("--local-recognition-model", action="append", default=[], metavar="名称=模型",
@@ -772,13 +773,15 @@ def main():
         parser.error("局域网监听需要 --password-file。也可用默认地址配合 SSH 隧道。")
     auth = None
     if args.password_file is not None:
+        if not args.username.strip() or ":" in args.username:
+            parser.error("用户名必须有内容且不能包含冒号。")
         try:
             password = args.password_file.expanduser().read_text(encoding="utf-8").strip()
         except (OSError, UnicodeError) as error:
             parser.error(f"无法读取密码文件（{error}）。")
         if not password:
             parser.error("密码文件为空。")
-        auth = b"Basic " + base64.b64encode(f"orin:{password}".encode())
+        auth = b"Basic " + base64.b64encode(f"{args.username}:{password}".encode())
 
     roots = list(dict.fromkeys(path.expanduser().resolve() for path in (args.media_root, *args.browse_root)))
     libraries = {
@@ -808,7 +811,7 @@ def main():
 
     signal.signal(signal.SIGTERM, stop)
     with ThreadingHTTPServer((args.listen, args.port), handler) as server:
-        print(f"Orin 字幕识别服务 http://{args.listen}:{server.server_port}", flush=True)
+        print(f"字幕工作台 http://{args.listen}:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
