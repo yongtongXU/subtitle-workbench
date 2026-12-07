@@ -1,0 +1,4 @@
+jieba==0.42.1
+mlx-lm==0.32.2
+mlx-qwen3-asr[aligner]==0.4.4
+nagisa==0.3.2

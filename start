@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Launch the subtitle service from its machine-specific config."""
+
+import argparse
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import webbrowser
+
+
+PROJECT = Path(__file__).resolve().parent
+
+
+def config_path(value, base):
+    return base / Path(value).expanduser()
+
+
+def model_reference(value, base):
+    if value.startswith(("/", "./", "../", "~/")):
+        return str(config_path(value, base))
+    return value
+
+
+def add_model_options(command, stage, settings, base):
+    options = settings.get("local_models", {})
+    if not isinstance(options, dict):
+        raise ValueError(f"{stage}.local_models 必须是模型显示名称到模型 ID 或路径的映射。")
+    for label, model in options.items():
+        command.extend((f"--local-{stage}-model", f"{label}={model_reference(model, base)}"))
+
+
+@dataclass
+class Launch:
+    command: list
+    environment: dict
+    host: str
+    port: int
+    log: Path
+
+    @property
+    def url(self):
+        return f"http://{self.host}:{self.port}/"
+
+    def listening(self):
+        try:
+            with socket.create_connection((self.host, self.port), timeout=0.3):
+                return True
+        except OSError:
+            return False
+
+
+def load_config(path):
+    base = path.parent
+    config = json.loads(path.read_text(encoding="utf-8"))
+    interpreter = config.get("python", "python3")
+    if "/" in interpreter:
+        interpreter = str(config_path(interpreter, base))
+    executable = shutil.which(interpreter)
+    if executable is None:
+        raise ValueError(f"找不到 Python 解释器 {interpreter}")
+
+    listen = config.get("listen", "127.0.0.1")
+    port = config.get("port", 8765)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("port 必须是 1 至 65535 的整数。")
+    media_root = str(config_path(config["media_root"], base))
+    browse_roots = config.get("browse_roots", [])
+    if not isinstance(browse_roots, list):
+        raise ValueError("browse_roots 必须是路径列表。")
+    api_config = config_path(config.get("api_config", "./.local/online-api.json"), base)
+    recognition = config.get("recognition", {})
+    translation = config.get("translation", {})
+    command = [
+        executable, "-u", str(PROJECT / "orin-subtitle-web/server.py"), "--media-root", media_root,
+        "--listen", listen, "--port", str(port), "--api-config", str(api_config),
+        "--backend", recognition.get("backend", "cuda"),
+    ]
+    for root in browse_roots:
+        command.extend(("--browse-root", str(config_path(root, base))))
+    if config.get("require_mount", False):
+        command.append("--require-mount")
+    if config.get("password_file"):
+        command.extend(("--password-file", str(config_path(config["password_file"], base))))
+    for flag in ("model", "aligner"):
+        if recognition.get(flag):
+            command.extend((f"--{flag}", model_reference(recognition[flag], base)))
+    if translation.get("backend"):
+        command.extend(("--translation-backend", translation["backend"]))
+    if translation.get("model"):
+        command.extend(("--translation-model", model_reference(translation["model"], base)))
+    add_model_options(command, "recognition", recognition, base)
+    add_model_options(command, "translation", translation, base)
+
+    api_config.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    if config.get("offline_models", False):
+        environment["HF_HUB_OFFLINE"] = "1"
+    host = "127.0.0.1" if listen == "0.0.0.0" else listen
+    return Launch(command, environment, host, port, PROJECT / ".runtime/workbench.log")
+
+
+def start_service(launch):
+    if launch.listening():
+        print(f"端口 {launch.port} 已有服务监听。")
+        return None
+    launch.log.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with launch.log.open("a", encoding="utf-8") as log:
+        return subprocess.Popen(launch.command, cwd=PROJECT, env=launch.environment,
+                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+
+
+def stop_service(process):
+    if process is not None and process.poll() is None:
+        process.terminate()
+        process.wait()
+
+
+def menu(launch, path):
+    process = None
+    try:
+        process = start_service(launch)
+        while True:
+            deadline = time.monotonic() + 4
+            while process is not None and process.poll() is None and not launch.listening():
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.1)
+            running = process is not None and process.poll() is None
+            listening = launch.listening()
+            if running:
+                status = "运行中" if listening else "启动中"
+            else:
+                status = "端口已占用" if listening else "已停止"
+            print(f"\nOrin 字幕工作台 · {status}\n{launch.url}")
+            print(f"配置 {path}\n日志 {launch.log}")
+            choice = input("1 启动   2 打开网页   3 停止   q 退出\n选择［回车打开网页］ ").strip().lower()
+            if choice == "q":
+                return
+            if choice == "1" and not running:
+                process = start_service(launch)
+            elif choice in {"", "2"}:
+                if launch.listening():
+                    webbrowser.open(launch.url)
+                else:
+                    print("服务尚未就绪，启动失败时可查看日志。")
+            elif choice == "3":
+                stop_service(process)
+    except (EOFError, KeyboardInterrupt):
+        print()
+    finally:
+        stop_service(process)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="从 config.json 启动 Orin 字幕工作台")
+    parser.add_argument("--config", type=Path, default=PROJECT / "config.json", help="启动配置路径")
+    parser.add_argument("--foreground", action="store_true", help="在前台运行服务，适用于 systemd")
+    args = parser.parse_args()
+    path = args.config.expanduser().resolve()
+    try:
+        launch = load_config(path)
+        if args.foreground or not sys.stdin.isatty():
+            os.chdir(PROJECT)
+            os.execvpe(launch.command[0], launch.command, launch.environment)
+        menu(launch, path)
+    except FileNotFoundError as error:
+        if not path.is_file():
+            parser.exit(1, f"找不到 {path}。可复制 config.example.json 后填写本机配置。\n")
+        parser.exit(1, f"启动失败：{error}\n")
+    except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
+        parser.exit(1, f"启动失败，请检查 {path} 中的设置。{error}\n")
+
+
+if __name__ == "__main__":
+    main()

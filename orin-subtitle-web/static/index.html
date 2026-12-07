@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Orin 字幕工作台</title>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span>Orin 字幕工作台</div>
+      <div class="topbar-actions">
+        <div class="connection" id="connection" data-state="loading"><i aria-hidden="true"></i><span id="connection-label">正在连接媒体目录</span></div>
+        <button class="button secondary small" id="open-api-settings" type="button">API 设置</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <header class="intro">
+      <div>
+        <h1>影片字幕</h1>
+        <p>选一部电影、一整季或整个目录，批量识别对白。</p>
+      </div>
+      <div class="output-label"><span class="icon document" aria-hidden="true"></span> SRT 保存到影片所在目录</div>
+    </header>
+
+    <div class="workspace">
+      <section class="panel library" aria-labelledby="library-title">
+        <div class="panel-head library-head">
+          <div>
+            <h2 id="library-title">媒体库</h2>
+            <nav class="breadcrumbs" id="breadcrumbs" aria-label="目录路径"></nav>
+          </div>
+          <div class="head-actions">
+            <button class="button secondary" id="choose-directory" type="button">选择目录</button>
+            <button class="button secondary" id="refresh" type="button">刷新</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search">
+            <span class="icon magnifier" aria-hidden="true"></span>
+            <input type="search" id="filter" placeholder="搜索片名或路径" aria-label="搜索片名或路径" autocomplete="off">
+          </label>
+          <select class="status-filter" id="status-filter" aria-label="字幕状态">
+            <option value="all">全部字幕状态</option>
+            <option value="none">无字幕</option>
+            <option value="any">有字幕</option>
+            <option value="needs-zh">有字幕，缺 .zh.srt</option>
+            <option value="zh">有 .zh.srt</option>
+            <option value="busy">队列中</option>
+          </select>
+          <label class="switch-label">
+            <input type="checkbox" id="recursive">
+            <span class="switch" aria-hidden="true"></span>
+            <span>包含子文件夹</span>
+          </label>
+        </div>
+
+        <div class="list-head">
+          <label class="check-all"><input type="checkbox" id="select-visible" disabled aria-label="选中筛选结果中的全部可识别影片"><span>名称</span></label>
+          <div class="list-actions">
+            <label class="check-all"><input type="checkbox" id="reprocess-bulk">包含已有同名字幕的影片</label>
+            <button class="text-button" id="select-folder" type="button" disabled>选中整个目录</button>
+          </div>
+        </div>
+        <ul id="files" class="files" aria-label="目录内容"></ul>
+        <p id="files-message" class="empty" role="status">正在读取目录…</p>
+        <footer class="library-foot">
+          <span id="file-count"></span>
+          <button class="button secondary small" id="more-files" type="button" hidden>显示更多</button>
+        </footer>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel selection" aria-labelledby="selection-title">
+          <div class="panel-head selection-head">
+            <h2 id="selection-title">待提交 <span class="count" id="selection-count">0</span></h2>
+            <button class="text-button subtle" id="clear-selection" type="button" disabled>清空</button>
+          </div>
+          <div class="selection-content">
+            <p id="selection-message" class="empty compact">勾选影片，或选中整个目录。切换目录时会保留已选影片。</p>
+            <ul id="selection-list" class="selection-list" aria-label="待提交影片"></ul>
+            <button class="text-button more-selection" id="more-selected" type="button" hidden>显示更多</button>
+            <form id="batch-form">
+              <label for="recognition-engine">识别方式</label>
+              <select id="recognition-engine">
+                <option value="local">本地模型</option>
+                <option value="api" disabled>在线 API（未配置）</option>
+              </select>
+              <label for="recognition-model" id="recognition-model-label" hidden>本地识别模型</label>
+              <select id="recognition-model" aria-labelledby="recognition-model-label" hidden></select>
+              <label for="language">原声语言</label>
+              <select id="language">
+                <option value="">自动识别</option>
+                <option value="Chinese">普通话</option>
+                <option value="Cantonese">粤语</option>
+                <option value="English">英语</option>
+                <option value="Japanese">日语</option>
+                <option value="Korean">韩语</option>
+                <option value="French">法语</option>
+                <option value="German">德语</option>
+                <option value="Italian">意大利语</option>
+                <option value="Portuguese">葡萄牙语</option>
+                <option value="Russian">俄语</option>
+                <option value="Spanish">西班牙语</option>
+              </select>
+              <p class="muted hint">默认使用影片的默认音轨。可点影片名称单独调整。</p>
+              <label for="translation-engine">翻译方式（日译中）</label>
+              <select id="translation-engine" disabled>
+                <option value="off">不翻译</option>
+                <option value="local" disabled>本地模型</option>
+                <option value="api" disabled>在线 API（未配置）</option>
+              </select>
+              <label for="translation-model" id="translation-model-label" hidden>本地翻译模型</label>
+              <select id="translation-model" aria-labelledby="translation-model-label" hidden></select>
+              <p class="muted hint" id="translation-hint" hidden>译文另存为 <code>.zh.srt</code>。</p>
+              <button class="button primary" id="start" type="submit" disabled>加入识别队列</button>
+              <p id="batch-message" class="notice" role="status" hidden></p>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel queue" aria-labelledby="queue-title">
+          <div class="panel-head queue-head">
+            <h2 id="queue-title">识别队列</h2>
+            <span class="queue-summary" id="queue-summary">空闲</span>
+          </div>
+          <p class="empty compact" id="queue-message" role="status">提交影片后，可在这里查看识别进度。</p>
+          <ul id="jobs" class="jobs" aria-label="识别任务"></ul>
+          <footer class="queue-foot"><button class="text-button" id="more-jobs" type="button" hidden>显示更多任务</button></footer>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="api-dialog" class="wide-dialog" aria-labelledby="api-title">
+    <div class="dialog-head">
+      <div><h2 id="api-title">在线 API 设置</h2><p class="muted">支持 OpenAI 兼容接口。识别和翻译可以使用不同的服务。</p></div>
+      <form method="dialog"><button class="button secondary small" type="submit">关闭</button></form>
+    </div>
+    <form id="api-settings" class="dialog-content" autocomplete="off" hidden>
+      <div class="api-profiles">
+        <fieldset class="api-profile" id="api-recognition">
+          <legend>在线识别</legend>
+          <label>Base URL <input name="base_url" type="url" placeholder="https://api.groq.com/openai/v1" spellcheck="false"></label>
+          <label>模型 ID <input name="model" type="text" placeholder="whisper-large-v3" spellcheck="false"></label>
+          <label>API Key <input name="api_key" type="password" autocomplete="new-password"></label>
+          <small class="muted">gpt-transcribe 使用本地时间对齐。其他语音模型需支持 verbose_json 时间戳。</small>
+        </fieldset>
+        <fieldset class="api-profile" id="api-translation">
+          <legend>在线翻译</legend>
+          <label>Base URL <input name="base_url" type="url" placeholder="https://服务地址/v1" spellcheck="false"></label>
+          <label>模型 ID <input name="model" type="text" spellcheck="false"></label>
+          <label>API Key <input name="api_key" type="password" autocomplete="new-password"></label>
+          <small class="muted">使用支持 Chat Completions 的文本模型。</small>
+        </fieldset>
+      </div>
+      <p class="muted hint">留空密钥会沿用同一地址的已保存密钥。清空某组的地址和模型可停用该组配置。</p>
+      <button class="button primary" id="save-api-settings" type="submit">保存设置</button>
+    </form>
+    <p id="api-settings-message" class="notice" role="status" hidden></p>
+  </dialog>
+
+  <dialog id="movie-dialog" aria-labelledby="movie-title">
+    <form method="dialog" id="movie-form">
+      <div class="dialog-head">
+        <div><h2 id="movie-title"></h2><p id="movie-path" class="muted"></p></div>
+        <button class="button secondary small" value="cancel" type="submit">关闭</button>
+      </div>
+      <label for="movie-track">识别音轨</label>
+      <select id="movie-track" disabled><option>正在读取音轨…</option></select>
+      <p class="notice" id="movie-message" role="status" hidden></p>
+      <button class="button primary" id="movie-select" value="select" type="submit" disabled>加入待提交</button>
+    </form>
+  </dialog>
+
+  <dialog class="wide-dialog" id="directory-dialog" aria-labelledby="directory-title">
+    <form method="dialog" class="dialog-content" id="directory-form">
+      <div class="dialog-head">
+        <div><h2 id="directory-title">选择媒体目录</h2><p class="muted" id="directory-path"></p></div>
+        <button class="button secondary small" value="cancel" type="submit">关闭</button>
+      </div>
+      <label for="directory-source">媒体位置</label>
+      <select id="directory-source"></select>
+      <div class="directory-tools">
+        <button class="button secondary small" id="directory-up" type="button" disabled>上一级</button>
+        <span class="muted">点击文件夹进入</span>
+      </div>
+      <ul class="directory-list" id="directory-list" aria-label="文件夹"></ul>
+      <p class="notice" id="directory-message" role="status" hidden></p>
+      <button class="button primary" id="directory-use" value="select" type="submit" disabled>使用此目录</button>
+    </form>
+  </dialog>
+
+  <dialog class="wide-dialog subtitle-dialog" id="subtitle-dialog" aria-labelledby="subtitle-title">
+    <div class="dialog-content">
+      <div class="dialog-head">
+        <div><h2 id="subtitle-title">字幕预览</h2><p class="muted" id="subtitle-path"></p></div>
+        <form method="dialog"><button class="button secondary small" type="submit">关闭</button></form>
+      </div>
+      <label class="subtitle-options" id="subtitle-options" hidden>字幕文件<select id="subtitle-file"></select></label>
+      <label class="search subtitle-search" id="subtitle-search" hidden>
+        <span class="icon magnifier" aria-hidden="true"></span>
+        <input type="search" id="subtitle-filter" placeholder="搜索字幕文字" aria-label="搜索字幕文字" autocomplete="off">
+      </label>
+      <p class="notice" id="subtitle-message" role="status"></p>
+      <ol class="cue-list" id="cue-list" aria-label="字幕时间轴"></ol>
+      <pre class="subtitle-raw" id="subtitle-raw" hidden></pre>
+      <button class="button secondary small" id="subtitle-more" type="button" hidden>显示更多字幕</button>
+      <div class="subtitle-actions">
+        <label class="subtitle-engine" id="subtitle-engine-label" hidden>翻译方式
+          <select id="subtitle-engine">
+            <option value="local">本地模型</option>
+            <option value="api" disabled>在线 API（未配置）</option>
+          </select>
+        </label>
+        <label class="subtitle-engine" id="subtitle-model-label" hidden>本地翻译模型
+          <select id="subtitle-model"></select>
+        </label>
+        <button class="button secondary" id="translate-subtitle" type="button" hidden>翻译此日文字幕为中文</button>
+        <p class="notice" id="subtitle-translation-status" role="status" hidden></p>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

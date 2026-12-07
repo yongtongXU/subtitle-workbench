@@ -1,0 +1,25 @@
+{
+  "python": "python3",
+  "media_root": "/mnt/feiniu",
+  "browse_roots": [],
+  "listen": "127.0.0.1",
+  "port": 8765,
+  "require_mount": true,
+  "api_config": "./.local/online-api.json",
+  "password_file": "",
+  "offline_models": false,
+  "recognition": {
+    "backend": "cuda",
+    "model": "Qwen/Qwen3-ASR-1.7B",
+    "aligner": "Qwen/Qwen3-ForcedAligner-0.6B",
+    "local_models": {
+      "Qwen3-ASR-1.7B": "Qwen/Qwen3-ASR-1.7B",
+      "Qwen3-ASR-0.6B": "Qwen/Qwen3-ASR-0.6B"
+    }
+  },
+  "translation": {
+    "backend": "",
+    "model": "",
+    "local_models": {}
+  }
+}
